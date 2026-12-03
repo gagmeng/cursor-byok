@@ -11,6 +11,7 @@ import { PageActions } from "../../shell/PageActions";
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { formatTimeInput, parseTimeInput } from "../../shared/utils/parseTimeInput";
 import { modelProviderName } from "../../shared/utils/modelProvider";
+import { ProviderIcon } from "../../shared/ui/ProviderIcon";
 import { claudeIcon, flatColorOrganizationIcon, openAiIcon } from "../../shared/ui/icons";
 import { useI18n } from "../../i18n/store";
 
@@ -148,6 +149,7 @@ export function HomePage() {
       value: model.model_hash,
       label: model.display_name,
       group: modelProviderName(model),
+      groupIcon: <ProviderIcon icon={model.icon} baseUrl={model.base_url} name={modelProviderName(model)} size="sm" />,
       icon: iconFor(model.type),
     })),
     ...plugins.flatMap((plugin) => plugin.providers.flatMap((provider) =>

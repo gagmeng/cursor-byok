@@ -1,6 +1,6 @@
 //! Presents configured models with grouped selection and virtualized keyboard navigation.
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconProps } from "./Icon";
 import { checkIcon, chevronDownIcon, windowCloseIcon } from "./icons";
@@ -12,6 +12,8 @@ export type ModelSelectOption = {
   value: string;
   label: string;
   group: string;
+  /** 分组标题前的图标;与模型自身的 icon/iconSrc 是两层含义。 */
+  groupIcon?: ReactNode;
   icon?: IconProps["icon"];
   iconSrc?: string;
 };
@@ -26,7 +28,7 @@ type ModelSelectProps = {
 );
 
 type MenuItem =
-  | { kind: "group"; key: string; label: string; options: ModelSelectOption[] }
+  | { kind: "group"; key: string; label: string; icon: ReactNode; options: ModelSelectOption[] }
   | { kind: "option"; key: string; option: ModelSelectOption };
 
 function groupedItems(options: ModelSelectOption[]): MenuItem[] {
@@ -37,13 +39,14 @@ function groupedItems(options: ModelSelectOption[]): MenuItem[] {
     else groups.set(option.group, [option]);
   }
   return [...groups].flatMap(([group, groupOptions]) => [
-    { kind: "group" as const, key: `group:${group}`, label: group, options: groupOptions },
+    { kind: "group" as const, key: `group:${group}`, label: group, icon: groupOptions.find((option) => option.groupIcon)?.groupIcon, options: groupOptions },
     ...groupOptions.map((option) => ({ kind: "option" as const, key: `option:${option.value}`, option })),
   ]);
 }
 
-function GroupCheckbox({ label, options, selected, onChange }: {
+function GroupCheckbox({ label, icon, options, selected, onChange }: {
   label: string;
+  icon: ReactNode;
   options: ModelSelectOption[];
   selected: Set<string>;
   onChange: (checked: boolean) => void;
@@ -68,6 +71,7 @@ function GroupCheckbox({ label, options, selected, onChange }: {
     <span className={styles.checkbox} data-indeterminate={indeterminate || undefined} aria-hidden="true">
       {checked && <Icon icon={checkIcon} size="0.875em" />}
     </span>
+    {icon}
     <span>{label}</span>
   </label>;
 }
@@ -224,11 +228,12 @@ export function ModelSelect(props: ModelSelectProps) {
           ? mode === "multiple"
             ? <GroupCheckbox
                 label={item.label}
+                icon={item.icon}
                 options={item.options}
                 selected={selected}
                 onChange={(checked) => toggleGroup(item.options, checked)}
               />
-            : <div className={styles.groupLabel}>{item.label}</div>
+            : <div className={styles.groupLabel}>{item.icon}{item.label}</div>
           : <label
               className={styles.optionRow}
               id={`${menuId}-${item.option.value}`}

@@ -27,16 +27,16 @@ let models: Model[] = [
   createModel({ hash: "mock-claude-opus", order: 2, name: "Claude Opus 4", type: "anthropic", url: "https://api.anthropic.com", modelId: "claude-opus-4-20250514" }),
   createModel({ hash: "mock-gpt", order: 3, name: "GPT-5.2", type: "openai", url: "https://api.openai.com", modelId: "gpt-5.2" }),
   createModel({ hash: "mock-o3", order: 4, name: "o3", type: "openai", url: "https://api.openai.com", modelId: "o3" }),
-  createModel({ hash: "mock-deepseek-v3", order: 5, name: "DeepSeek V3.2", type: "openai", url: "https://api.deepseek.com", modelId: "deepseek-chat", endpoint: "/v1/chat/completions" }),
-  createModel({ hash: "mock-deepseek-r1", order: 6, name: "DeepSeek R1", type: "openai", url: "https://api.deepseek.com", modelId: "deepseek-reasoner", endpoint: "/v1/chat/completions" }),
+  createModel({ hash: "mock-deepseek-v3", order: 5, name: "DeepSeek V3.2", type: "openai", url: "https://api.deepseek.com", modelId: "deepseek-chat", endpoint: "/v1/chat/completions", icon: "brand:deepseek" }),
+  createModel({ hash: "mock-deepseek-r1", order: 6, name: "DeepSeek R1", type: "openai", url: "https://api.deepseek.com", modelId: "deepseek-reasoner", endpoint: "/v1/chat/completions", icon: "brand:deepseek" }),
   createModel({ hash: "mock-gemini-pro", order: 7, name: "Gemini 2.5 Pro", type: "openai", url: "https://generativelanguage.googleapis.com", modelId: "gemini-2.5-pro", endpoint: "/v1beta/openai/chat/completions" }),
   createModel({ hash: "mock-gemini-flash", order: 8, name: "Gemini 2.5 Flash", type: "openai", url: "https://generativelanguage.googleapis.com", modelId: "gemini-2.5-flash", endpoint: "/v1beta/openai/chat/completions" }),
   createModel({ hash: "mock-qwen-max", order: 9, name: "Qwen3 Max", type: "openai", url: "https://dashscope.aliyuncs.com/compatible-mode", modelId: "qwen3-max", endpoint: "/v1/chat/completions" }),
   createModel({ hash: "mock-qwen-plus", order: 10, name: "Qwen Plus", type: "openai", url: "https://dashscope.aliyuncs.com/compatible-mode", modelId: "qwen-plus", endpoint: "/v1/chat/completions" }),
   createModel({ hash: "mock-kimi-k2", order: 11, name: "Kimi K2", type: "openai", url: "https://api.moonshot.cn", modelId: "kimi-k2-0711-preview", endpoint: "/v1/chat/completions" }),
   createModel({ hash: "mock-kimi-128k", order: 12, name: "Moonshot V1 128K", type: "openai", url: "https://api.moonshot.cn", modelId: "moonshot-v1-128k", endpoint: "/v1/chat/completions" }),
-  createModel({ hash: "mock-glm-45", order: 13, name: "GLM-4.5", type: "openai", url: "https://open.bigmodel.cn", modelId: "glm-4.5", endpoint: "/api/paas/v4/chat/completions" }),
-  createModel({ hash: "mock-glm-air", order: 14, name: "GLM-4.5-Air", type: "openai", url: "https://open.bigmodel.cn", modelId: "glm-4.5-air", endpoint: "/api/paas/v4/chat/completions" }),
+  createModel({ hash: "mock-glm-45", order: 13, name: "GLM-4.5", type: "openai", url: "https://open.bigmodel.cn", modelId: "glm-4.5", endpoint: "/api/paas/v4/chat/completions", icon: "brand:zhipu" }),
+  createModel({ hash: "mock-glm-air", order: 14, name: "GLM-4.5-Air", type: "openai", url: "https://open.bigmodel.cn", modelId: "glm-4.5-air", endpoint: "/api/paas/v4/chat/completions", icon: "brand:zhipu" }),
   createModel({ hash: "mock-mistral-large", order: 15, name: "Mistral Large", type: "openai", url: "https://api.mistral.ai", modelId: "mistral-large-latest", endpoint: "/v1/chat/completions" }),
   createModel({ hash: "mock-mistral-small", order: 16, name: "Mistral Small", type: "openai", url: "https://api.mistral.ai", modelId: "mistral-small-latest", endpoint: "/v1/chat/completions" }),
 ];
@@ -170,7 +170,17 @@ export function installDemoApi() {
     }
     if (/^\/models\/[^/]+$/.test(path) && method === "GET") return json(models.find(model => model.model_hash === path.split("/").at(-1)));
     if (path === "/models" && method === "POST") return json(models);
+    if (path === "/models/import" && method === "POST") {
+      const inputs = (body as { models: ModelInput[] }).models;
+      const existing = new Set(models.map((model) => `${model.model_id}\n${model.display_name}\n${model.base_url}`));
+      const created = inputs
+        .filter((input) => !existing.has(`${input.model_id}\n${input.display_name}\n${input.base_url}`))
+        .map((input, index) => ({ ...input, model_hash: `mock-import-${Date.now()}-${index}` } as Model));
+      models = [...models, ...created];
+      return json({ imported: created.length, skipped: inputs.length - created.length, total: inputs.length });
+    }
     if (path === "/models/discover") return json({ models: models.map((model) => model.model_id) });
+    if (path === "/models/favicon" && method === "POST") return json({ icon: "brand:openai" });
     if (path === "/model-system-prompts" && method === "GET") {
       return json(modelSystemPrompts.get(url.searchParams.get("model_id") ?? "") ?? { enabled: false, content: "", position: "after" });
     }
@@ -293,7 +303,7 @@ export function installDemoApi() {
   };
 }
 
-function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/responses" }: {
+function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/responses", icon = null }: {
   hash: string;
   order: number;
   name: string;
@@ -301,12 +311,14 @@ function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/re
   url: string;
   modelId: string;
   endpoint?: string;
+  icon?: string | null;
 }): Model {
   return {
     model_hash: hash,
     sort_order: order,
     display_name: name,
     group_name: null,
+    icon,
     fallback_model_hash: null,
     type,
     base_url: url,

@@ -4,7 +4,8 @@ import { type ReactNode } from "react";
 import type { Model, PluginModelDescriptor } from "../../shared/api";
 import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
-import { chevronDownIcon, chevronRightIcon, claudeIcon, editIcon, flatColorOrganizationIcon, openAiIcon, trashIcon } from "../../shared/ui/icons";
+import { ProviderIcon } from "../../shared/ui/ProviderIcon";
+import { chevronDownIcon, chevronRightIcon, claudeIcon, editIcon, openAiIcon, trashIcon } from "../../shared/ui/icons";
 import { TruncatedButton } from "../../shared/ui/TruncatedButton";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
@@ -85,7 +86,10 @@ export function CursorModelCards(props: CursorModelCardsProps) {
     {props.groups.map((group) => <CollapsibleGroup
       key={group.id}
       label={group.label}
-      icon={props.grouping === "provider" ? flatColorOrganizationIcon : group.key === "anthropic" ? claudeIcon : openAiIcon}
+      groupIcon={props.grouping === "provider"
+        ? <ProviderIcon icon={group.icon} baseUrl={group.models[0]?.base_url ?? ""} name={group.label} size="sm" />
+        : undefined}
+      icon={props.grouping === "provider" ? undefined : group.key === "anthropic" ? claudeIcon : openAiIcon}
       open={props.openGroupIds.has(group.id)}
       onToggle={() => props.onToggleGroup(group.id)}
       onSettings={props.grouping === "provider" ? () => props.onGroupSettings(group) : undefined}
@@ -109,8 +113,10 @@ function ModelCardGrid({ children }: { children: ReactNode }) {
   return <div className={styles.modelGrid}>{children}</div>;
 }
 
-function CollapsibleGroup({ label, icon, iconSrc, open, onToggle, onSettings, onDelete, children }: {
+function CollapsibleGroup({ label, groupIcon, icon, iconSrc, open, onToggle, onSettings, onDelete, children }: {
   label: string;
+  /** 供应商分组用解析后的组图标替换通用图标。 */
+  groupIcon?: ReactNode;
   icon?: IconifyIcon;
   iconSrc?: string;
   open: boolean;
@@ -127,7 +133,7 @@ function CollapsibleGroup({ label, icon, iconSrc, open, onToggle, onSettings, on
         aria-expanded={open}
         onClick={onToggle}
       >
-        {icon && <Icon icon={icon} size="1.1em" />}
+        {groupIcon ?? (icon && <Icon icon={icon} size="1.1em" />)}
         {iconSrc && <Icon src={iconSrc} size="1.1em" />}
         <span className={styles.groupLabel}>{label}</span>
       </button>

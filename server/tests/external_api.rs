@@ -33,6 +33,7 @@ fn model_input() -> ModelConfigInput {
         sort_order: 0,
         display_name: "Example".into(),
         group_name: Some("work".into()),
+        icon: None,
         model_type: ModelType::OpenAi,
         base_url: "https://example.com/v1".into(),
         use_full_url: false,

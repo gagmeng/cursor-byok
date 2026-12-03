@@ -1,32 +1,32 @@
 请从下方附件下载对应平台的安装包；Windows 同时提供便携版 ZIP。
 
-## 新增 WorkBuddy CN 接入
+## 模型图标
 
-- 内置插件新增 WorkBuddy CN，用微信/QQ 扫码即可登录，不需要去开放平台注册应用。
-- 支持导入本机 CodeBuddy 客户端已有的登录凭证，不必重新扫码。
-- 模型目录内置腾讯混元、DeepSeek、GLM、Kimi、MiniMax、MiMo 等 16 个常用模型；同步时会再向网关拉取一次，网关返回的模型追加到列表，内置模型的名称与输出上限由网关数据补充。
-- 账号卡片直接显示剩余积分与套餐名，点刷新即可重新拉取。
+- 模型配置新增「图标」：可选择厂商标识、网站图标、Emoji 或自定义图片，显示在模型分组标题和模型下拉菜单的分组行前。
+- 未手动设置时按 Base URL 自动识别厂商，并内置常用厂商标识、符号与 Emoji 可选。
+- 「获取网站图标」由本地服务抓取站点图标并转成内嵌图片，只接受图片响应，单个图标上限 90 KB。
 
-## 模型列表保留内置兜底
+## 一次添加多个模型
 
-- WorkBuddy 网关的模型接口在部分环境只返回部分模型，因此同步采用「内置表为骨架、线上结果覆盖追加」的策略；网关拒绝凭证或网络异常时，列表不会变空，仍可正常选择和调用。
+- 添加模型时点「获取模型」，现在会在编辑器内展开多选面板：可以搜索、全选/全不选、逐项勾选，一次导入多个模型。
+- 新模型的显示名称与备注默认就是模型名称，分组、图标、上下文等其余字段继承当前草稿。
+- 已配置过的模型会被跳过而不是整批失败，导入完成后提示新增与跳过的数量。
+- 编辑已有模型时点「获取模型」仍是原来的单选下拉行为，可继续微调后保存。
 
 ## 升级说明
 
-- 本次没有数据库迁移，已有数据库直接使用。
-- 新增的内置插件会在应用启动时自动安装；已安装的其他内置插件不受影响。
-- 该插件只允许访问 `copilot.tencent.com`，不涉及其他域名。
+- 新增数据库迁移 `0017_model_icon`，为模型表增加 `icon` 列；已有模型不受影响，图标留空时按地址自动识别。
+- 更新提示与更新包格式保持不变。
 
 ## 验证
 
 - 格式检查、Clippy、全量 Rust 测试、前端类型检查与构建已通过。
-- 新插件自身的 11 个测试全部通过，覆盖模型列表解析与去重、地址拼接、会话请求头轮换、Bearer 鉴权、JWT 过期判断、凭证导入、凭证草稿键往返、内置模型表完整性、线上结果与内置表的合并语义。
+- 新增测试覆盖：批量导入只创建缺失项、重复导入不新增、无效模型整批不落库、图标往返不改变模型身份、网站图标抓取的 4 种响应形态。
 
 ---
 
 ## English summary
 
-- **New WorkBuddy CN provider:** a built-in plugin that signs in with a WeChat/QQ QR code, so no open-platform application is needed. It can also import credentials already present in the local CodeBuddy client.
-- **Model catalog:** 16 built-in models from Hunyuan, DeepSeek, GLM, Kimi, MiniMax and MiMo, merged with whatever the gateway returns so newly added models appear without a client update. The built-in table is kept as the fallback: a rejected credential or a network failure leaves the directory usable instead of empty.
-- **Account panel** shows remaining credits and the plan name, refreshed on demand.
-- **Upgrade:** no database migration. The new plugin is installed automatically on next launch, and its network access is limited to `copilot.tencent.com`.
+- **Model icons:** every model can carry a provider logo, site favicon, emoji or custom image, shown before the group title in the model page and in the grouped model dropdowns. Unset icons fall back to detecting the provider from the Base URL.
+- **Add several models at once:** 「获取模型」 now opens a searchable multi-select panel inside the editor. Display name and note default to the model name, other fields inherit the current draft, and models that already exist are skipped instead of failing the whole batch.
+- **Upgrade:** a new migration `0017_model_icon` adds the `icon` column; existing models keep working with automatic detection.

@@ -104,6 +104,20 @@ test("supplier_identity_and_order_ignore_labels_paths_ports_and_credentials", ()
   assert.equal(changed[0].id, groups[0].id);
 });
 
+test("provider_group_icon_is_the_first_non_empty_in_the_group", () => {
+  const models = [
+    { model_hash: "a", base_url: "https://same.example/v1", group_name: null, icon: null },
+    { model_hash: "b", base_url: "https://same.example/v2", group_name: null, icon: "brand:deepseek" },
+    { model_hash: "c", base_url: "https://same.example/v3", group_name: null, icon: "emoji:🤖" },
+    { model_hash: "d", base_url: "https://other.example", group_name: null, icon: null },
+  ];
+  const groups = cursorModelGroups(models, "provider");
+  assert.deepEqual(groups.map((group) => [group.key, group.icon]), [
+    ["same.example", "brand:deepseek"],
+    ["other.example", null],
+  ]);
+});
+
 test("type_and_plugin_groups_keep_their_existing_model_boundaries", () => {
   const models = [
     { type: "anthropic", model_hash: "a" },

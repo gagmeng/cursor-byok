@@ -7,6 +7,7 @@ import { modelProviderName } from "../../shared/utils/modelProvider";
 import { Button } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import { ModelSelect } from "../../shared/ui/ModelSelect";
+import { ProviderIcon } from "../../shared/ui/ProviderIcon";
 import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { diagnosticsStore, useDiagnostics } from "./diagnosticsStore";
@@ -17,7 +18,8 @@ export function ModelHealthPage() {
   const { models, plugins } = useAppStore();
   const { models: diagnostics, tests, error } = useDiagnostics();
   const [params, setParams] = useSearchParams();
-  const options = [...models.map((model) => ({value: model.model_hash, label: model.display_name, group: modelProviderName(model)})),
+  const options = [...models.map((model) => ({value: model.model_hash, label: model.display_name, group: modelProviderName(model),
+    groupIcon: <ProviderIcon icon={model.icon} baseUrl={model.base_url} name={modelProviderName(model)} size="sm" />})),
     ...configuredPluginModels(plugins).map((model) => ({value: model.id, label: model.displayName, group: model.pluginName, iconSrc: model.icon || undefined}))];
   const selected = params.get("model") ?? options[0]?.value ?? "";
   const [batch, setBatch] = useState(false);

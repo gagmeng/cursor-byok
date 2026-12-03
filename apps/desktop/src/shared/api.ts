@@ -8,6 +8,7 @@ export interface Model {
   sort_order: number;
   display_name: string;
   group_name: string | null;
+  icon: string | null;
   fallback_model_hash: string | null;
   type: ModelType;
   base_url: string;
@@ -36,6 +37,7 @@ export interface ModelInput {
   sort_order: number;
   display_name: string;
   group_name: string | null;
+  icon: string | null;
   fallback_model_hash: string | null;
   type: ModelType;
   base_url: string;
@@ -677,7 +679,10 @@ export const api = {
   updateModels: (models: Array<{model_hash: string; config: ModelInput}>) => request<Model[]>("/models/batch", { method: "PUT", body: JSON.stringify({ models }) }),
   model: (id: string) => request<Model>(`/models/${encodeURIComponent(id)}`),
   createModels: (models: ModelInput[]) => request<Model[]>("/models", { method: "POST", body: JSON.stringify({ models }) }),
+  /** 批量添加发现的模型;已存在的跳过而不是整批失败。 */
+  importModels: (models: ModelInput[]) => request<LegacyModelImportResult>("/models/import", { method: "POST", body: JSON.stringify({ models }) }),
   discoverModels: (input: ModelDiscoveryInput) => request<{ models: string[] }>("/models/discover", { method: "POST", body: JSON.stringify(input) }),
+  fetchModelFavicon: (baseUrl: string) => request<{ icon: string }>("/models/favicon", { method: "POST", body: JSON.stringify({ base_url: baseUrl }) }),
   previewV0049Models: () => request<LegacyModelImportPreview>("/models/import-v0049"),
   importV0049Models: () => request<LegacyModelImportResult>("/models/import-v0049", { method: "POST" }),
   previewMagpieModels: (address?: string) => request<MagpieImportPreview>(`/magpie${address ? `?address=${encodeURIComponent(address)}` : ""}`),

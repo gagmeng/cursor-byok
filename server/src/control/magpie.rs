@@ -356,6 +356,7 @@ pub fn candidate_input(model: &Model, address: &str) -> ModelConfigInput {
         sort_order: 0,
         display_name: model.display_name.clone(),
         group_name: Some(model.provider.clone()).filter(|value| !value.trim().is_empty()),
+        icon: None,
         fallback_model_hash: None,
         model_type: ModelType::OpenAi,
         base_url: format!("http://{address}/v1"),

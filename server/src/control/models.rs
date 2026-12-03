@@ -36,6 +36,22 @@ pub struct SaveModels {
     pub models: Vec<ModelConfigInput>,
 }
 
+/// 多选导入与单模型保存不同:重复的模型跳过,不整批失败。
+#[derive(Deserialize)]
+pub struct ImportModels {
+    pub models: Vec<ModelConfigInput>,
+}
+
+#[derive(Deserialize)]
+pub struct FetchFavicon {
+    pub base_url: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct FetchFaviconResponse {
+    pub icon: String,
+}
+
 #[derive(Deserialize)]
 pub struct DeleteModels {
     pub model_hashes: Vec<String>,
@@ -100,6 +116,13 @@ pub async fn create(
     ))
 }
 
+pub async fn import_models(
+    State(service): State<ControlService>,
+    Json(input): Json<ImportModels>,
+) -> Result<Json<LegacyModelImportResult>> {
+    Ok(Json(service.import_models(&input.models).await?))
+}
+
 pub async fn remove(
     State(service): State<ControlService>,
     Path(model_hash): Path<String>,
@@ -136,6 +159,15 @@ pub async fn discover(
     Json(input): Json<ModelDiscoveryInput>,
 ) -> Result<Json<DiscoveredModels>> {
     Ok(Json(service.discover_models(&input).await?))
+}
+
+pub async fn fetch_favicon(
+    State(service): State<ControlService>,
+    Json(input): Json<FetchFavicon>,
+) -> Result<Json<FetchFaviconResponse>> {
+    Ok(Json(FetchFaviconResponse {
+        icon: service.fetch_model_favicon(&input.base_url).await?,
+    }))
 }
 
 pub async fn magpie_preview(

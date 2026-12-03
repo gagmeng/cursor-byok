@@ -557,6 +557,20 @@ impl ControlService {
         self.store.create_models(models).await
     }
 
+    /// 批量添加发现的模型:已配置的跳过而不是整批失败。列表接口清空 api_key,
+    /// 前端拿不到完整身份指纹,跳过判断只能在这里做。
+    pub async fn import_models(
+        &self,
+        models: &[ModelConfigInput],
+    ) -> Result<LegacyModelImportResult> {
+        let imported = self.store.create_models_if_missing(models).await?;
+        Ok(LegacyModelImportResult {
+            imported,
+            skipped: models.len() - imported,
+            total: models.len(),
+        })
+    }
+
     pub async fn delete_model(&self, model_hash: &str) -> Result<()> {
         self.store.delete_model(model_hash).await
     }
@@ -732,6 +746,11 @@ impl ControlService {
             tokens_estimated,
             output,
         })
+    }
+
+    pub async fn fetch_model_favicon(&self, base_url: &str) -> Result<String> {
+        let client = self.clients.default_client().await?;
+        super::favicon::fetch_icon_data_url(&client, base_url).await
     }
 
     pub async fn discover_models(&self, input: &ModelDiscoveryInput) -> Result<DiscoveredModels> {

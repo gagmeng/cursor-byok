@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelInput, ModelType } from "../../shared/api";
 import { defaultCustomHeadersText } from "../../shared/utils/modelDefaults";
 import { modelPresets, presetEndpoint, trimTrailingSlash, type ModelPreset } from "../../shared/utils/modelPresets";
@@ -13,8 +13,10 @@ import { Switch } from "../../shared/ui/Switch";
 import { useAppStore } from "../../shared/store/appStore";
 import type { Model } from "../../shared/api";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
-import { claudeIcon, informationOutlineIcon, openAiIcon } from "../../shared/ui/icons";
+import { chevronDownIcon, claudeIcon, informationOutlineIcon, openAiIcon } from "../../shared/ui/icons";
+import { VirtualList } from "../../shared/virtual/VirtualList";
 import { CursorPresetChips, type MagpieChip } from "./CursorPresetChips";
+import { ProviderIconPicker } from "./ProviderIconPicker";
 import { modelNoteTooLong } from "./modelNote";
 import styles from "./CursorSettings.module.scss";
 
@@ -32,6 +34,7 @@ export const emptyCursorModelDraft = (): CursorModelDraft => ({
     sort_order: 0,
     display_name: "",
     group_name: null,
+    icon: null,
     fallback_model_hash: null,
     type: "openai",
     base_url: "",
@@ -58,7 +61,7 @@ export const emptyCursorModelDraft = (): CursorModelDraft => ({
   anthropicExtraParamsText: "{}",
 });
 
-export function CursorModelEditor({ draft, modelOptions, discovering, zcodePluginReady, editingHash, magpieImport, onChange, onDiscover }: {
+export function CursorModelEditor({ draft, modelOptions, discovering, zcodePluginReady, editingHash, magpieImport, onChange, onDiscover, onImportDiscovered }: {
   draft: CursorModelDraft;
   modelOptions: string[];
   discovering: boolean;
@@ -69,9 +72,15 @@ export function CursorModelEditor({ draft, modelOptions, discovering, zcodePlugi
   magpieImport: MagpieChip;
   onChange: (draft: CursorModelDraft) => void;
   onDiscover: () => Promise<boolean>;
+  /** 批量添加勾选的模型;返回 false 时面板保持展开以便重试。 */
+  onImportDiscovered?: (modelIds: string[]) => Promise<boolean>;
 }) {
   const modelCombobox = useRef<ComboboxHandle>(null);
   const { models } = useAppStore();
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelQuery, setPanelQuery] = useState("");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [importing, setImporting] = useState(false);
   const setModel = (patch: Partial<ModelInput>) => onChange({ ...draft, model: { ...draft.model, ...patch } });
   const setType = (type: ModelType) => {
     // 切换协议类型时，若当前地址命中某预设的另一协议端点，自动换到该预设对应协议的端点，
@@ -104,8 +113,43 @@ export function CursorModelEditor({ draft, modelOptions, discovering, zcodePlugi
     .filter((preset) => trimTrailingSlash(presetEndpoint(preset, draft.model.type).baseUrl) === trimTrailingSlash(draft.model.base_url.trim()))
     .flatMap((preset) => preset.models.map((item) => item.model_id));
   const combinedOptions = [...new Set([...modelOptions, ...presetModelOptions])];
+  const batchMode = !editingHash && Boolean(onImportDiscovered);
+  const filteredOptions = useMemo(() => {
+    const needle = panelQuery.trim().toLocaleLowerCase();
+    return needle ? modelOptions.filter((option) => option.toLocaleLowerCase().includes(needle)) : modelOptions;
+  }, [modelOptions, panelQuery]);
+  useEffect(() => {
+    // 重新发现后,上一次列表里已消失的模型不能继续带着导入。
+    setSelected((current) => {
+      const next = new Set([...current].filter((id) => modelOptions.includes(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [modelOptions]);
   const discoverModels = async () => {
-    if (await onDiscover()) modelCombobox.current?.openAll();
+    if (!(await onDiscover())) return;
+    if (!batchMode) {
+      modelCombobox.current?.openAll();
+      return;
+    }
+    setPanelQuery("");
+    setPanelOpen(true);
+  };
+  const toggleSelected = (modelId: string, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(modelId);
+      else next.delete(modelId);
+      return next;
+    });
+  };
+  const importSelected = async () => {
+    if (!onImportDiscovered || selected.size === 0) return;
+    setImporting(true);
+    try {
+      await onImportDiscovered(modelOptions.filter((id) => selected.has(id)));
+    } finally {
+      setImporting(false);
+    }
   };
   const applyPreset = (preset: ModelPreset) => {
     const endpoint = presetEndpoint(preset, draft.model.type);
@@ -170,7 +214,32 @@ export function CursorModelEditor({ draft, modelOptions, discovering, zcodePlugi
       <FormField label="API Key" hint={t("访问模型服务所需的密钥。")}> <SecretTextInput placeholder="sk-xxxxxx" autoComplete="off" value={draft.model.api_key} onChange={(event) => setModel({ api_key: event.target.value })} /></FormField>
 
       <FormField label={t("模型名称")} hint={t("可以直接输入模型标识，也可以读取接口返回的模型列表。")}><Combobox ref={modelCombobox} value={draft.model.model_id} options={combinedOptions} placeholder="gpt-5" append={<Button className={styles.discoverButton} disabled={discovering || !canDiscover} onClick={() => void discoverModels()}>{discovering ? t("获取中…") : t("获取模型")}</Button>} onChange={(model_id) => setModel({ model_id, display_name: draft.model.display_name || model_id })} /></FormField>
+      {panelOpen && batchMode && <div className={styles.discoveredPanel}>
+        <div className={styles.discoveredHeader}>
+          <button type="button" className={styles.discoveredCollapse} aria-expanded={panelOpen} aria-label={t("收起模型列表")} onClick={() => setPanelOpen(false)}>
+            <Icon icon={chevronDownIcon} size="1em" />
+          </button>
+          <span className={styles.discoveredTitle}>{t("已发现 {count} 个模型", { count: modelOptions.length })}<small>{t("勾选后批量添加，显示名称与备注默认为模型名称。")}</small></span>
+          <Button size="small" disabled={importing || modelOptions.length === 0} onClick={() => setSelected(new Set(modelOptions))}>{t("全选")}</Button>
+          <Button size="small" disabled={importing || selected.size === 0} onClick={() => setSelected(new Set())}>{t("全不选")}</Button>
+        </div>
+        <TextInput placeholder={t("搜索…")} value={panelQuery} onChange={(event) => setPanelQuery(event.target.value)} />
+        {filteredOptions.length === 0
+          ? <span className={styles.discoveredEmpty} role="status">{modelOptions.length === 0 ? t("没有发现可导入的模型") : t("没有匹配的模型")}</span>
+          : <VirtualList className={styles.discoveredList} items={filteredOptions} itemKey={(option) => option} estimatedItemHeight={28} style={{ height: Math.min(filteredOptions.length * 28, 224) }}>
+            {(option) => <div className={styles.discoveredRow}>
+              <Checkbox checked={selected.has(option)} disabled={importing} label={option} onChange={(checked) => toggleSelected(option, checked)} />
+            </div>}
+          </VirtualList>}
+        <div className={styles.discoveredHeader}>
+          <span>{t("已选 {count} 项", { count: selected.size })}</span>
+          <Button variant="primary" size="small" disabled={importing || selected.size === 0} onClick={() => void importSelected()}>{t("导入选中的 {count} 个模型", { count: selected.size })}</Button>
+        </div>
+      </div>}
       <FormField label={t("显示名称")} hint={t("仅用于界面展示，不会改变发送给模型服务的模型名称。")}> <TextInput placeholder={t("例如：主力模型")} value={draft.model.display_name} onChange={(event) => setModel({ display_name: event.target.value })} /></FormField>
+      <FormField label={t("图标")} hint={t("显示在模型分组标题前：厂商标识、网站图标或自定义图片。未设置时按 Base URL 识别厂商。")}>
+        <ProviderIconPicker icon={draft.model.icon} baseUrl={draft.model.base_url} name={draft.model.display_name || draft.model.group_name || ""} onChange={(icon) => setModel({ icon })} />
+      </FormField>
       <FormField label={t("失败时转移到")} hint={t("本模型在产出任何内容前失败时，自动改用所选模型重试本轮；支持链式转移（最多 4 跳）。")}>
         <Select
           ariaLabel={t("失败时转移到")}

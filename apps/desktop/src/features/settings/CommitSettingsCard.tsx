@@ -11,6 +11,7 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { useMessage } from "../../shared/ui/message";
 import controls from "../../shared/ui/Controls.module.scss";
 import { modelProviderName } from "../../shared/utils/modelProvider";
+import { ProviderIcon } from "../../shared/ui/ProviderIcon";
 import styles from "./CommitSettingsCard.module.scss";
 
 function errorText(cause: unknown) {
@@ -66,6 +67,7 @@ export function CommitSettingsCard() {
           ? `${model.display_name}（${model.model_id}）`
           : model.display_name || model.model_id,
         group: modelProviderName(model),
+        groupIcon: <ProviderIcon icon={model.icon} baseUrl={model.base_url} name={modelProviderName(model)} size="sm" />,
         icon: model.type === "anthropic" ? claudeIcon : openAiIcon,
       });
     }

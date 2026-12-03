@@ -160,6 +160,7 @@ fn model_input(model: LegacyModel) -> Result<ModelConfigInput> {
         sort_order: model.sort,
         display_name: model.display_name.clone(),
         group_name: None,
+        icon: None,
         model_type,
         base_url,
         use_full_url,

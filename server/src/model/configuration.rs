@@ -90,6 +90,9 @@ pub struct ModelConfigInput {
     /// 供应商分组的自定义显示名;同一 base_url 主机下的模型共享。
     #[serde(default)]
     pub group_name: Option<String>,
+    /// 分组图标(brand:/icon:/emoji:/data:image/);组内首个非空值生效,不参与身份哈希。
+    #[serde(default)]
+    pub icon: Option<String>,
     /// 本模型失败(未产出任何输出)时转移到该模型;None 表示不转移。
     #[serde(default)]
     pub fallback_model_hash: Option<String>,
@@ -131,6 +134,7 @@ pub struct ModelConfig {
     pub sort_order: i64,
     pub display_name: String,
     pub group_name: Option<String>,
+    pub icon: Option<String>,
     pub fallback_model_hash: Option<String>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
@@ -224,6 +228,7 @@ pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInpu
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(String::from);
+    let icon = normalize_model_icon(input.icon.as_deref())?;
 
     let base_url = normalize_request_url(&input.base_url)?;
     let api_key = required(&input.api_key, "model API key")?;
@@ -252,6 +257,7 @@ pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInpu
         sort_order: input.sort_order.max(0),
         display_name,
         group_name,
+        icon,
         fallback_model_hash,
         model_type: input.model_type,
         base_url,
@@ -431,6 +437,27 @@ fn required(value: &str, label: &str) -> Result<String> {
     }
 }
 
+fn normalize_model_icon(value: Option<&str>) -> Result<Option<String>> {
+    const MAX_ICON_BYTES: usize = 131_072;
+    let trimmed = value.unwrap_or_default().trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > MAX_ICON_BYTES {
+        return Err(Error::Config("model icon exceeds the 128 KiB limit".into()));
+    }
+    let valid = trimmed.starts_with("brand:")
+        || trimmed.starts_with("icon:")
+        || trimmed.starts_with("emoji:")
+        || trimmed.starts_with("data:image/");
+    if !valid {
+        return Err(Error::Config(
+            "model icon must be empty, brand:, icon:, emoji:, or data:image/".into(),
+        ));
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
 fn validate_object(value: &serde_json::Value, label: &str) -> Result<()> {
     if value.is_object() {
         Ok(())
@@ -500,5 +527,71 @@ impl ModelSpec {
             supports_image_generation: false,
             extra_params: serde_json::json!({}),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input() -> ModelConfigInput {
+        ModelConfigInput {
+            sort_order: 0,
+            display_name: "Test Model".into(),
+            group_name: Some("Group".into()),
+            icon: None,
+            fallback_model_hash: None,
+            model_type: ModelType::OpenAi,
+            base_url: "https://example.com/v1/chat/completions".into(),
+            use_full_url: true,
+            api_key: "test-key".into(),
+            tooltip_data: "Test Model".into(),
+            model_id: "test-model".into(),
+            reasoning_effort: None,
+            openai_endpoint: OPENAI_CHAT_ENDPOINT.into(),
+            openai_extra_params_enabled: false,
+            openai_extra_params: serde_json::json!({}),
+            custom_headers_enabled: false,
+            custom_headers: serde_json::json!({}),
+            anthropic_extra_params_enabled: false,
+            anthropic_extra_params: serde_json::json!({}),
+            context_window_tokens: None,
+            max_completion_tokens: None,
+            anthropic_max_tokens: None,
+            anthropic_thinking_effort: None,
+            thinking_budget_tokens: None,
+        }
+    }
+
+    #[test]
+    fn model_icon_rejects_an_unknown_scheme() {
+        let mut model = input();
+        model.icon = Some("https://example.com/icon.png".into());
+        let error = normalize_model_input(&model).unwrap_err().to_string();
+        assert!(error.contains("brand:"), "{error}");
+    }
+
+    #[test]
+    fn model_icon_rejects_a_payload_over_128_kib() {
+        let mut model = input();
+        model.icon = Some(format!("data:image/png;base64,{}", "A".repeat(131_072)));
+        let error = normalize_model_input(&model).unwrap_err().to_string();
+        assert!(error.contains("128 KiB"), "{error}");
+    }
+
+    /// 图标是纯展示字段:换图标不得改变模型身份,否则回退/统计引用会全部断掉。
+    #[test]
+    fn changing_the_icon_does_not_change_model_identity() {
+        let plain = input();
+        let mut branded = input();
+        branded.icon = Some("brand:deepseek".into());
+        assert_eq!(model_hash(&plain).unwrap(), model_hash(&branded).unwrap());
+    }
+
+    #[test]
+    fn blank_model_icon_normalizes_to_none() {
+        let mut model = input();
+        model.icon = Some("   ".into());
+        assert_eq!(normalize_model_input(&model).unwrap().icon, None);
     }
 }

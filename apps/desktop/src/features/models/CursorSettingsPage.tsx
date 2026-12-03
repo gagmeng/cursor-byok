@@ -8,12 +8,14 @@ import { CursorModelCards } from "./CursorModelCards";
 import { createCursorGroupingState, cursorGroupingReducer, cursorModelGroups, cursorPluginGroups, cursorGroupIsOpen, cursorAllGroupsExpanded, type CursorModelGroup } from "./cursorModelGrouping";
 import { CursorModelEditor, emptyCursorModelDraft, type CursorModelDraft } from "./CursorModelEditor";
 import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
+import { discoveredModelInputs } from "./discoveredModels";
 import { CursorSystemPromptSettings } from "./CursorSystemPromptSettings";
 import { INITIAL_CURSOR_SYSTEM_PROMPT_EDITOR, cursorSystemPromptEditorReducer, modelSystemPromptStatus } from "./cursorSystemPrompt";
 import styles from "./CursorSettings.module.scss";
 import { PageContent } from "../../shell/layout/PageContent";
 import { LegacyModelImport } from "./LegacyModelImport";
 import { MagpieModelImportDialog, useMagpieModelImport } from "./MagpieModelImport";
+import { ProviderIconPicker } from "./ProviderIconPicker";
 import { RemoteSshHelp } from "./RemoteSshHelp";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { FormField, SecretTextInput, TextInput } from "../../shared/ui/FormControls";
@@ -52,6 +54,7 @@ export function CursorSettingsPage() {
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupBaseUrlDraft, setGroupBaseUrlDraft] = useState("");
   const [groupApiKeyDraft, setGroupApiKeyDraft] = useState("");
+  const [groupIconDraft, setGroupIconDraft] = useState<string | null>(null);
   const [magpieGroupAddress, setMagpieGroupAddress] = useState<string | null>(null);
   const groupSettingsSession = useRef(0);
   const [groupSettingsBusy, setGroupSettingsBusy] = useState(false);
@@ -144,6 +147,27 @@ export function CursorSettingsPage() {
       return false;
     } finally {
       setDiscovering(false);
+    }
+  };
+  const importDiscovered = async (modelIds: string[]): Promise<boolean> => {
+    if (!draft) return false;
+    try {
+      const inputs = discoveredModelInputs(draft, modelIds, models.length + 1);
+      const result = await appStore.importDiscoveredModels(inputs);
+      if (!result) {
+        const error = appStore.getSnapshot().error;
+        if (error) message(error);
+        return false;
+      }
+      setDraft(null);
+      setEditing(null);
+      message(result.imported > 0
+        ? t("导入完成：新增 {imported} 个模型，跳过 {skipped} 个已存在模型", { imported: result.imported, skipped: result.skipped })
+        : t("选中的 {count} 个模型均已存在，无需重复导入", { count: result.skipped }));
+      return true;
+    } catch (cause) {
+      message(errorText(cause));
+      return false;
     }
   };
   const persist = async (): Promise<Model | null> => {
@@ -263,6 +287,7 @@ export function CursorSettingsPage() {
     setGroupNameDraft(group.models.find((model) => model.group_name?.trim())?.group_name?.trim() ?? "");
     setGroupBaseUrlDraft(sharedValue(group.models.map((model) => model.base_url)) ?? "");
     setGroupApiKeyDraft("");
+    setGroupIconDraft(group.models.find((model) => model.icon)?.icon ?? null);
     setSettingsGroup(group);
     setMagpieGroupAddress(null);
     const session = ++groupSettingsSession.current;
@@ -289,6 +314,7 @@ export function CursorSettingsPage() {
     const group_name = groupNameDraft.trim() || null;
     const base_url = groupBaseUrlDraft.trim();
     const api_key = groupApiKeyDraft.trim();
+    const icon = groupIconDraft;
     setGroupSettingsBusy(true);
     try {
       const updates = [];
@@ -297,10 +323,12 @@ export function CursorSettingsPage() {
         const input: ModelInput = {
           ...modelInput(model),
           group_name,
+          icon,
           ...(base_url ? { base_url } : {}),
           ...(api_key ? { api_key } : {}),
         };
         if (input.group_name === (model.group_name ?? null)
+          && input.icon === (model.icon ?? null)
           && input.base_url === model.base_url
           && input.api_key === model.api_key) continue;
         updates.push({model_hash: model.model_hash, config: input});
@@ -464,7 +492,7 @@ export function CursorSettingsPage() {
     </ConfirmDialog>
     <Modal fullHeight open={draft !== null} title={editing ? t("编辑模型") : t("添加模型")} banner={draft && (editorTesting || editorTestState) ? <CursorModelTestResult state={editorTestState} testing={editorTesting} /> : undefined} busy={cursorBusy || savingAndTesting} onClose={() => { if (editing && editorTesting) void cancelModelTest(editing.model_hash); setDraft(null); setEditing(null); }} onSubmit={() => void save()} submitLabel={t("保存")} secondaryAction={<button type="button" className={controls.secondary} disabled={cursorBusy || savingAndTesting} onClick={() => void (editorTesting && editing ? cancelModelTest(editing.model_hash) : saveAndTest())}>{savingAndTesting ? t("处理中…") : editorTesting ? t("取消测试") : t("保存并测试")}</button>}>
       {draft && <>
-        <CursorModelEditor draft={draft} modelOptions={modelOptions} discovering={discovering} zcodePluginReady={isZcodePluginReady(plugins)} editingHash={editing?.model_hash ?? null} magpieImport={{ busy: magpieImport.busy, onPick: openMagpieImport }} onChange={setDraft} onDiscover={discover} />
+        <CursorModelEditor draft={draft} modelOptions={modelOptions} discovering={discovering} zcodePluginReady={isZcodePluginReady(plugins)} editingHash={editing?.model_hash ?? null} magpieImport={{ busy: magpieImport.busy, onPick: openMagpieImport }} onChange={setDraft} onDiscover={discover} onImportDiscovered={importDiscovered} />
       </>}
     </Modal>
     <ConfirmDialog open={caCommand !== null} title={t("安装本地 CA")} cancelLabel={t("关闭")} confirmLabel={t("打开终端")} onCancel={() => setCaCommand(null)} onConfirm={openCaTerminal}>
@@ -515,6 +543,9 @@ export function CursorSettingsPage() {
       {settingsGroup && <div className={styles.editor}>
         <FormField label={t("分组名称")} hint={t("应用于该分组下的全部模型，并作为 Cursor 模型选择器中的徽章标签；清空则恢复显示服务器域名。")}>
           <TextInput placeholder={settingsGroup.key} value={groupNameDraft} onChange={(event) => setGroupNameDraft(event.target.value)} />
+        </FormField>
+        <FormField label={t("图标")} hint={t("显示在模型分组标题前：厂商标识、网站图标或自定义图片。未设置时按 Base URL 识别厂商。")}>
+          <ProviderIconPicker icon={groupIconDraft} baseUrl={groupBaseUrlDraft || settingsGroup.models[0]?.base_url || ""} name={groupNameDraft.trim() || settingsGroup.label} disabled={groupSettingsBusy} onChange={setGroupIconDraft} />
         </FormField>
         <FormField label={t("服务器地址")} hint={t("修改后应用于该分组下的全部模型；留空保持各模型现有配置不变。")}>
           <TextInput placeholder={t("留空保持不变")} value={groupBaseUrlDraft} onChange={(event) => setGroupBaseUrlDraft(event.target.value)} />

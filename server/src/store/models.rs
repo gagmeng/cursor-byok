@@ -14,7 +14,7 @@ use crate::{
 use super::{now_ms, Store};
 
 const MODEL_COLUMNS: &str = r#"
-    model_hash, sort_order, display_name, group_name, fallback_model_hash, model_type, base_url, use_full_url, api_key, tooltip_data,
+    model_hash, sort_order, display_name, group_name, icon, fallback_model_hash, model_type, base_url, use_full_url, api_key, tooltip_data,
     model_id, reasoning_effort, openai_endpoint, openai_extra_params_enabled,
     openai_extra_params_json, custom_headers_enabled, custom_headers_json,
     anthropic_extra_params_enabled, anthropic_extra_params_json, context_window_tokens,
@@ -335,7 +335,7 @@ async fn update_model_tx(
 ) -> Result<()> {
     let result = sqlx::query(
         r#"UPDATE model_configs SET
-        model_hash = ?, sort_order = ?, display_name = ?, group_name = ?, fallback_model_hash = ?, model_type = ?, base_url = ?,
+        model_hash = ?, sort_order = ?, display_name = ?, group_name = ?, icon = ?, fallback_model_hash = ?, model_type = ?, base_url = ?,
         use_full_url = ?, api_key = ?, tooltip_data = ?, model_id = ?, reasoning_effort = ?,
         openai_endpoint = ?, openai_extra_params_enabled = ?, openai_extra_params_json = ?,
         custom_headers_enabled = ?, custom_headers_json = ?,
@@ -348,6 +348,7 @@ async fn update_model_tx(
     .bind(input.sort_order)
     .bind(&input.display_name)
     .bind(&input.group_name)
+    .bind(&input.icon)
     .bind(&input.fallback_model_hash)
     .bind(input.model_type.as_str())
     .bind(&input.base_url)
@@ -444,13 +445,13 @@ async fn insert_model_with_conflict(
 ) -> Result<bool> {
     let mut statement = String::from(
         r#"INSERT INTO model_configs(
-            model_hash, sort_order, display_name, group_name, fallback_model_hash, model_type, base_url, use_full_url, api_key, tooltip_data,
+            model_hash, sort_order, display_name, group_name, icon, fallback_model_hash, model_type, base_url, use_full_url, api_key, tooltip_data,
             model_id, reasoning_effort, openai_endpoint, openai_extra_params_enabled,
             openai_extra_params_json, custom_headers_enabled, custom_headers_json,
             anthropic_extra_params_enabled, anthropic_extra_params_json, context_window_tokens,
             max_completion_tokens, anthropic_max_tokens, anthropic_thinking_effort,
             thinking_budget_tokens, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     );
     match conflict {
         ModelConflict::Reject => {}
@@ -460,6 +461,7 @@ async fn insert_model_with_conflict(
                 sort_order = excluded.sort_order,
                 display_name = excluded.display_name,
                 group_name = excluded.group_name,
+                icon = excluded.icon,
                 fallback_model_hash = excluded.fallback_model_hash,
                 model_type = excluded.model_type,
                 base_url = excluded.base_url,
@@ -488,6 +490,7 @@ async fn insert_model_with_conflict(
         .bind(input.sort_order)
         .bind(&input.display_name)
         .bind(&input.group_name)
+        .bind(&input.icon)
         .bind(&input.fallback_model_hash)
         .bind(input.model_type.as_str())
         .bind(&input.base_url)
@@ -522,6 +525,7 @@ fn model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ModelConfig> {
         sort_order: row.try_get("sort_order")?,
         display_name: row.try_get("display_name")?,
         group_name: row.try_get("group_name")?,
+        icon: row.try_get("icon")?,
         model_type: ModelType::from_str(row.try_get("model_type")?)?,
         base_url: row.try_get("base_url")?,
         use_full_url: row.try_get("use_full_url")?,
@@ -576,6 +580,7 @@ mod tests {
             sort_order: 0,
             display_name: "Test Model".into(),
             group_name: group_name.map(String::from),
+            icon: None,
             model_type: ModelType::OpenAi,
             base_url: "https://example.com/v1/chat/completions".into(),
             use_full_url: true,
@@ -596,6 +601,44 @@ mod tests {
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
         }
+    }
+
+    /// 图标与分组名一样是纯展示字段:入库保住原值,清空归一为 NULL,
+    /// 换图标不得改变模型身份哈希。
+    #[tokio::test]
+    async fn model_icon_round_trips_without_changing_model_identity() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        let with_icon = |icon: Option<&str>| {
+            let mut input = model_input(None);
+            input.icon = icon.map(String::from);
+            input
+        };
+
+        let created = store
+            .create_model(&with_icon(Some("brand:deepseek")))
+            .await
+            .unwrap();
+        assert_eq!(created.icon.as_deref(), Some("brand:deepseek"));
+
+        let rebranded = store
+            .update_model(&created.model_hash, &with_icon(Some("emoji:🤖")))
+            .await
+            .unwrap();
+        assert_eq!(rebranded.model_hash, created.model_hash);
+        assert_eq!(rebranded.icon.as_deref(), Some("emoji:🤖"));
+
+        let cleared = store
+            .update_model(&created.model_hash, &with_icon(None))
+            .await
+            .unwrap();
+        assert_eq!(cleared.model_hash, created.model_hash);
+        assert_eq!(cleared.icon, None);
     }
 
     /// 分组名是纯展示字段:入库时去除首尾空白、空串归一为 NULL,

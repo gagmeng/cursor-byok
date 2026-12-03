@@ -2,7 +2,7 @@
 import type { Model, PluginModelDescriptor } from "../../shared/api";
 
 export type CursorModelGrouping = "flat" | "provider" | "type";
-export type CursorModelGroup = { id: string; key: string; label: string; models: Model[] };
+export type CursorModelGroup = { id: string; key: string; label: string; icon: string | null; models: Model[] };
 export type CursorPluginGroup = { id: string; pluginId: string; pluginName: string; icon: string; models: PluginModelDescriptor[] };
 export type CursorGroupingState = { grouping: CursorModelGrouping; openById: ReadonlyMap<string, boolean> };
 export type CursorGroupingAction =
@@ -19,8 +19,13 @@ export function cursorModelGroups(models: Model[], grouping: Exclude<CursorModel
   for (const model of models) {
     const descriptor = grouping === "provider" ? providerGroup(model) : typeGroup(model);
     const group = groups.get(descriptor.key);
-    if (group) group.models.push(model);
-    else groups.set(descriptor.key, { ...descriptor, id: cursorGroupId(grouping, "builtin", descriptor.key), models: [model] });
+    if (group) {
+      group.models.push(model);
+      // 组图标由组内第一个设置了图标的模型代表,与分组名的取值规则一致。
+      group.icon ??= model.icon ?? null;
+    } else {
+      groups.set(descriptor.key, { ...descriptor, id: cursorGroupId(grouping, "builtin", descriptor.key), icon: model.icon ?? null, models: [model] });
+    }
   }
   return [...groups.values()];
 }
